@@ -1,0 +1,176 @@
+services:
+  # =====================================================
+  # 1. FINE SERVICE & DB (Port 5001) [cite: 85, 87, 88]
+  # Perhitungan denda & orkestrasi layanan [cite: 89]
+  # =====================================================
+  fine-db:
+    image: mysql:8.0
+    container_name: fine-db
+    # Perbaikan error EIO fsync untuk Windows Docker Desktop
+    command: --innodb_flush_method=nosync --innodb_use_native_aio=0 --default-authentication-plugin=mysql_native_password
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_PASSWORD}
+      MYSQL_DATABASE: fine_db
+    volumes:
+      - fine_db_data:/var/lib/mysql
+      - ./scripts/init-fine.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    networks:
+      - shared_net
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h localhost -u root -p${DB_PASSWORD}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  fine-service:
+    build: ./fine-service
+    container_name: fine-service
+    env_file: .env
+    ports:
+      - "5001:5001"
+    environment:
+      DB_HOST: fine-db
+      DB_NAME: fine_db
+      PORT: 5001
+    depends_on:
+      fine-db:
+        condition: service_healthy
+    networks:
+      - shared_net
+
+  # =====================================================
+  # 2. FINE RULE SERVICE & DB (Port 5002) [cite: 90, 91, 92]
+  # Pengelolaan aturan denda dinamis [cite: 93, 154]
+  # =====================================================
+  fine-rule-db:
+    image: mysql:8.0
+    container_name: fine-rule-db
+    command: --innodb_flush_method=nosync --innodb_use_native_aio=0 --default-authentication-plugin=mysql_native_password
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_PASSWORD}
+      MYSQL_DATABASE: rule_db
+    volumes:
+      - rule_db_data:/var/lib/mysql
+      - ./scripts/init-rule.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    networks:
+      - shared_net
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h localhost -u root -p${DB_PASSWORD}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  fine-rule-service:
+    build: ./fine-rule-service
+    container_name: fine-rule-service
+    env_file: .env
+    ports:
+      - "5002:5002"
+    environment:
+      DB_HOST: fine-rule-db
+      DB_NAME: rule_db
+      PORT: 5002
+    depends_on:
+      fine-rule-db:
+        condition: service_healthy
+    networks:
+      - shared_net
+
+  # =====================================================
+  # 3. FINE PAYMENT SERVICE & DB (Port 5003) [cite: 94, 95, 96]
+  # Proses & validasi pembayaran (simulasi) [cite: 97, 214]
+  # =====================================================
+  payment-db:
+    image: mysql:8.0
+    container_name: payment-db
+    command: --innodb_flush_method=nosync --innodb_use_native_aio=0 --default-authentication-plugin=mysql_native_password
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_PASSWORD}
+      MYSQL_DATABASE: payment_db
+    volumes:
+      - payment_db_data:/var/lib/mysql
+      - ./scripts/init-payment.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    networks:
+      - shared_net
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h localhost -u root -p${DB_PASSWORD}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  fine-payment-service:
+    build: ./fine-payment-service
+    container_name: fine-payment-service
+    env_file: .env
+    ports:
+      - "5003:5003"
+    environment:
+      DB_HOST: payment-db
+      DB_NAME: payment_db
+      PORT: 5003
+    depends_on:
+      payment-db:
+        condition: service_healthy
+    networks:
+      - shared_net
+
+  # =====================================================
+  # 4. REPORT SERVICE & DB (Port 5004) [cite: 98, 99, 100]
+  # Penyediaan laporan dan analitik keuangan [cite: 101, 257]
+  # =====================================================
+  report-db:
+    image: mysql:8.0
+    container_name: report-db
+    command: --innodb_flush_method=nosync --innodb_use_native_aio=0 --default-authentication-plugin=mysql_native_password
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_PASSWORD}
+      MYSQL_DATABASE: report_db
+    volumes:
+      - report_db_data:/var/lib/mysql
+      - ./scripts/init-report.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    networks:
+      - shared_net
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h localhost -u root -p${DB_PASSWORD}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  report-service:
+    build: ./report-service
+    container_name: report-service
+    env_file: .env
+    ports:
+      - "5004:5004"
+    environment:
+      DB_HOST: report-db
+      DB_NAME: report_db
+      PORT: 5004
+    depends_on:
+      report-db:
+        condition: service_healthy
+    networks:
+      - shared_net
+
+  # =====================================================
+  # FRONTEND (Port 5173)
+  # Dashboard pemantauan dan interaksi user [cite: 268]
+  # =====================================================
+  frontend:
+    build: ./frontend
+    container_name: fine_frontend
+    env_file: .env
+    ports:
+      - "5173:5173"
+    networks:
+      - shared_net
+
+networks:
+  shared_net:
+    driver: bridge
+
+volumes:
+  fine_db_data:
+  rule_db_data:
+  payment_db_data:
+  report_db_data:
